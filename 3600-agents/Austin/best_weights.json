@@ -1,0 +1,9 @@
+{
+  "weights": {
+    "danger_penalty": 479.99723008825254,
+    "egg_reward": 77.51123561879415,
+    "turd_reward": 8.885429045820137,
+    "distance_bonus": 10.0
+  },
+  "fitness": 4.75
+}

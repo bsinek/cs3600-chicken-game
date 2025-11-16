@@ -1,5 +1,7 @@
 from collections.abc import Callable
 from typing import List, Set, Tuple
+import os
+import json
 
 import numpy as np
 from game import *
@@ -14,6 +16,41 @@ class PlayerAgent:
 
     def __init__(self, board: board.Board, time_left: Callable):
         self.belief = TrapdoorBelief(map_size=board.game_map.MAP_SIZE)
+        
+        # Load weights from file if available, otherwise use defaults
+        self.weights = self._load_weights()
+
+    def _load_weights(self):
+        """Load weights from JSON file, with fallback to defaults."""
+        # Try current_weights.json first (used during training)
+        current_weights_path = os.path.join(os.path.dirname(__file__), 'current_weights.json')
+        best_weights_path = os.path.join(os.path.dirname(__file__), 'best_weights.json')
+        
+        # Try current weights (for training)
+        if os.path.exists(current_weights_path):
+            try:
+                with open(current_weights_path, 'r') as f:
+                    data = json.load(f)
+                    return data['weights']
+            except:
+                pass
+        
+        # Try best weights (for competition)
+        if os.path.exists(best_weights_path):
+            try:
+                with open(best_weights_path, 'r') as f:
+                    data = json.load(f)
+                    return data['weights']
+            except:
+                pass
+        
+        # Fallback to default weights
+        return {
+            'danger_penalty': 689.78,
+            'egg_reward': 50.00,
+            'turd_reward': 8.11,
+            'distance_bonus': 5.43
+        }
 
     def play(
         self,
@@ -66,20 +103,35 @@ class PlayerAgent:
 
         # Danger penalty
         danger = self.belief.get_danger_score(new_loc)
-        score -= danger * 1000.0
+        score -= danger * self.weights['danger_penalty']
 
-        # Reward egg laying
+        # Check if new location is empty
+        is_empty = (new_loc not in board.eggs_player and 
+                   new_loc not in board.eggs_enemy and
+                   new_loc not in board.turds_player and
+                   new_loc not in board.turds_enemy)
+
+        # Reward egg laying ONLY on empty tiles (don't waste eggs!)
         if move_type == enums.MoveType.EGG:
-            score += 100.0
+            if is_empty:
+                score += self.weights['egg_reward']
+            else:
+                score -= self.weights['egg_reward']  # Penalty for wasting eggs
 
-        # Reward turd placement
+        # Smart turd placement - only if we're ahead or tied
         if move_type == enums.MoveType.TURD:
-            score += 5.0
+            my_eggs = board.chicken_player.get_eggs_laid()
+            their_eggs = board.chicken_enemy.get_eggs_laid()
+            
+            # Only use turds strategically when ahead or tied
+            if my_eggs >= their_eggs:
+                score += self.weights['turd_reward']
+            else:
+                # When behind, focus on eggs instead
+                score -= self.weights['turd_reward']
 
-        # Move toward opponent
-        opp_spawn = board.chicken_enemy.get_spawn()
-        dist_before = abs(my_loc[0] - opp_spawn[0]) + abs(my_loc[1] - opp_spawn[1])
-        dist_after = abs(new_loc[0] - opp_spawn[0]) + abs(new_loc[1] - opp_spawn[1])
-        score += (dist_before - dist_after)
+        # Prefer exploring empty areas
+        if is_empty:
+            score += self.weights['distance_bonus']
 
         return score
