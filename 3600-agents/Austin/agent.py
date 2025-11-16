@@ -3,6 +3,7 @@ from typing import List, Set, Tuple
 
 import numpy as np
 from game import *
+from .trapdoor_belief import TrapdoorBelief
 
 class PlayerAgent:
     """
