@@ -31,7 +31,7 @@ class PlayerAgent:
         print(f"Trapdoor B: heard? {sensor_data[1][0]}, felt? {sensor_data[1][1]}")
         print(f"Starting to think with {time_left()} seconds left.")
         # Not really thinking; Yolanda is not a deep thinker
-        sleep(1.5)
+        # sleep(1.5)  # commented out for faster testing
         moves = board.get_valid_moves()
         result = moves[np.random.randint(len(moves))]
         print(f"I have {time_left()} seconds left. Playing {result}.")
