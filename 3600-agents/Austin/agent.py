@@ -21,21 +21,11 @@ class PlayerAgent:
         self.weights = self._load_weights()
 
     def _load_weights(self):
-        """Load weights from JSON file, with fallback to defaults."""
-        # Try current_weights.json first (used during training)
-        current_weights_path = os.path.join(os.path.dirname(__file__), 'current_weights.json')
+        """
+        Load weights from JSON file
+        """
         best_weights_path = os.path.join(os.path.dirname(__file__), 'best_weights.json')
         
-        # Try current weights (for training)
-        if os.path.exists(current_weights_path):
-            try:
-                with open(current_weights_path, 'r') as f:
-                    data = json.load(f)
-                    return data['weights']
-            except:
-                pass
-        
-        # Try best weights (for competition)
         if os.path.exists(best_weights_path):
             try:
                 with open(best_weights_path, 'r') as f:
@@ -44,7 +34,7 @@ class PlayerAgent:
             except:
                 pass
         
-        # Fallback to default weights
+        # fallback to default weights
         return {
             'danger_penalty': 689.78,
             'egg_reward': 50.00,
