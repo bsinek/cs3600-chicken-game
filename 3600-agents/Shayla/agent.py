@@ -514,8 +514,8 @@ class Heuristics:
             elif key == 'egg':
                 total += self.weights['egg_reward']*value[0]
                 total += self.weights['egg_difference']*value[1]
-                total += self.weights['self_accessible']*value[2]
-                total += self.weights['enemy_accessible']*value[3]
+                #total += self.weights['self_accessible']*value[2]
+                #total += self.weights['enemy_accessible']*value[3]
             elif key == 'turd':
                 total += self.weights['turd_reward']*value
             elif key == 'mobility':
