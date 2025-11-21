@@ -19,8 +19,10 @@ class PlayerAgent:
         self.heuristics = Heuristics()
         # move_history used to detect if stuck in a loop (common occurence w Austin)
         self.move_history = []
+        self.corners = [(0,0), (7,0), (0,7), (7,7)]
         # use this to identify which corners we have hit (high priority action item for Shayla)
-        self.last_corner_hit = None
+        self.corners_hit = []
+        
 
     def play(
         self,
@@ -42,6 +44,8 @@ class PlayerAgent:
         best_move = self._select_move(board, moves, time_left)
         
         self.move_history.append((location, best_move))
+        if best_move in self.corners:
+            self.corners_hit.append(best_move)
         return best_move
 
     def _select_move(self, board, moves, time_left):
@@ -52,7 +56,7 @@ class PlayerAgent:
         best_score = -np.inf
 
         for move in moves:
-            scores = self.heuristics.evaluate_all(board, move, self.belief, time_left, self.move_history)
+            scores = self.heuristics.evaluate_all(board, move, self.belief, time_left, self.move_history, self.corners_hit)
 
             total_score = scores['total']
 
@@ -133,10 +137,11 @@ class Heuristics:
             'enemy_accessible':-1.5,
 
             # turds
-            'turd_reward': 10.0,
+            'turd_reward': 5.0,
+            'egg_neighbor_penalty':-.5,
 
             # danger
-            'trapdoor_danger': -120.0,
+            'trapdoor_danger': -100.0,
             'safe_zone_reward': 5.0,
 
             #territory
@@ -146,9 +151,10 @@ class Heuristics:
 
             #corner
             'corner_reward': 1.5,
+            'corner_repeat_penalty': -2.0
         }
     
-    def evaluate_all(self, board, move, belief, time_left, move_history):
+    def evaluate_all(self, board, move, belief, time_left, move_history, corners_hit):
         # evaluate a move across all heuristics
         # returns a dict with individual scores 
 
@@ -164,7 +170,7 @@ class Heuristics:
             'turd': self._turd_score(board, new_loc, move_type),
             'mobility': self._mobility_score(board, new_loc),
             'territory': self._territory_score(board, my_loc, new_loc, move_history),
-            'corners': self._corner_score(new_loc)
+            'corners': self._corner_score(new_loc, corners_hit)
 
         }
         # weighted sum
@@ -179,7 +185,8 @@ class Heuristics:
                 total += self.weights['self_accessible']*value[2]
                 total+= self.weights['enemy_accessible']*value[3]
             elif key == 'turd':
-                total += self.weights['turd_reward']*value
+                total += self.weights['turd_reward']*value[0]
+                total += self.weights['egg_neighbor_penalty']*value[1]
             elif key == 'mobility':
                 total += self.weights['self_mobility']*value[0]
                 total += self.weights['enemy_mobility']*value[1]
@@ -189,7 +196,8 @@ class Heuristics:
                 total += self.weights['self_territory']*value[1]
                 total += self.weights['loop_penalty']*value[2]
             elif key == 'corners':
-                total += self.weights['corner_reward']*value
+                total += self.weights['corner_reward']*value[0]
+                total += self.weights['corner_repeat_penalty']*value[1]
 
         scores['total'] = total
         return scores
@@ -239,19 +247,35 @@ class Heuristics:
     
     def _turd_score(self, board, new_loc, move_type):
         score = 0.0
+        neighbor_penalty = 0.0
+        neighbors = []
+        valid_moves = board.get_valid_moves()
+        for direction in enums.Direction:
+            new_loc = enums.loc_after_direction(new_loc, direction)
+            neighbors.append((direction, new_loc))
+        for neighbor in neighbors:
+            if neighbor in valid_moves:
+                neighbor_penalty += 1
+
         # Smart turd placement - only if we're ahead or tied
         if move_type == enums.MoveType.TURD:
             my_eggs = board.chicken_player.get_eggs_laid()
             their_eggs = board.chicken_enemy.get_eggs_laid()
+
+
             
-            # Only use turds strategically when ahead or tied
-            if my_eggs >= their_eggs:
+            # Only use turds strategically when ahead
+            # + 1 accounts for our chicken going first
+            if my_eggs > (their_eggs + 1):
                 score = 1.0
             else:
-                # When behind, focus on eggs instead
+                # When behind or tied, focus on eggs instead
                 score = -1.0
+
+        # if a spot is completely surrounded by eggs then there is no point laying a turd there
+
         
-        return score
+        return score, neighbor_penalty
     
     def _mobility_score(self, board, new_loc):
         ''' 3 metrics
@@ -301,13 +325,14 @@ class Heuristics:
 
             return (self_terr_size, enemy_terr_size, loop)
     
-    def _corner_score(self, new_loc):
+    def _corner_score(self, new_loc, corners_hit):
         corners = [(0,0), (7,0), (0,7), (7,7)]
-
+        repeat_corner = 0.0
         dist_to_nearest_corner = min( np.linalg.norm(np.array(new_loc) - np.array(c), ord=1) for c in corners)
-
+        if new_loc in corners_hit:
+            repeat_corner = 1.0
         #the closer you get the higher the reward
-        return 1.0/(1.0 + dist_to_nearest_corner)
+        return (1.0/(1.0 + dist_to_nearest_corner), repeat_corner)
     
     def _bfs(self, board, start_loc, is_player):
         visited = set()
