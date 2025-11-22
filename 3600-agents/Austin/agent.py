@@ -92,7 +92,7 @@ class PlayerAgent:
         score = 0.0
 
         # Danger penalty
-        danger = self.belief.get_danger_score(new_loc)
+        danger = self.belief.get_danger(new_loc)
         score -= danger * self.weights['danger_penalty']
 
         # Check if new location is empty

@@ -204,7 +204,7 @@ class Heuristics:
     
     def _danger_score(self, belief, location):
         # danger of trapdoor
-        return belief.get_danger_score(location)
+        return belief.get_danger(location)
     
     def _egg_score(self, board, new_loc, move_type, my_loc):
         ''' Accessible egg spots - how many parity-valid egg tiles you can still reach
