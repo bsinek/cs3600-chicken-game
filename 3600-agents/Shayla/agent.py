@@ -68,30 +68,9 @@ class PlayerAgent:
 
     
 class Heuristics:
-    ''' Heuristics currently implemented:
-            Mobility
-                Enemy mobility - how many immediate legal moves the enemy has
-                Self mobility - how many immediate legal moves you have
-                Distance to enemy - how close or far you end up
-            Eggs
-                Egg placement - reward laying eggs on empty tiles, penalizes waste
-            Turds
-                Turd placement - rewards turds when ahead/tied, penalizes when behind
-            Danger
-                Trapdoor danger - trapdoor probability at your destination, rewards safe zone and heavily penalizes danger
-        
+    ''' 
         Heuristsics need to impelement:
-            Mobility
-                Mobility difference - your mobility minus enemy mobility
-            Territory
-                Self territory size - BFS reachability area
-                Enemy territory size - BFS reachability area
-                Territory cut value - how much enemy territory is cut off by this placement?
-            Eggs
-                Egg difference - your egg count minus enemy egg count
-                Accessible egg spots - how many parity-valid egg tiles you can still reach
-                Enemy accessible egg spots - how many parity-valid egg tiles the ENEMY can reach
-            Fencing
+             Fencing
                 Fence formation strength - does this egg/turd help create a wall?
                 Safe fencing bonus - fencing in a low-danger zone is more valuable
                 Territory cut value - how much enemy territory is cut off by this placement? (reused)
@@ -128,17 +107,17 @@ class Heuristics:
             # mobility
             'self_mobility': .8,
             'enemy_mobility': -1.5,
-            'dist_to_enemy': -.4,
+            'dist_to_enemy': 1.5,
 
             # eggs
-            'egg_reward': 60.0,
+            'egg_reward': 100.0,
             'egg_difference': 15.0,
             'self_accessible':2.0,
             'enemy_accessible':-1.5,
 
             # turds
             'turd_reward': 5.0,
-            'egg_neighbor_penalty':-.5,
+            'egg_neighbor_penalty':-2.5,
 
             # danger
             'trapdoor_danger': -100.0,
@@ -147,11 +126,12 @@ class Heuristics:
             #territory
             'self_territory': 1.0,
             'enemy_territory': -.6,
-            'loop_penalty': -.5,
+            'loop_penalty': -8,
 
             #corner
             'corner_reward': 1.5,
-            'corner_repeat_penalty': -2.0
+            'corner_repeat_penalty': -8.0,
+            'corner_lay': 4.0,
         }
     
     def evaluate_all(self, board, move, belief, time_left, move_history, corners_hit):
@@ -170,7 +150,7 @@ class Heuristics:
             'turd': self._turd_score(board, new_loc, move_type),
             'mobility': self._mobility_score(board, new_loc),
             'territory': self._territory_score(board, my_loc, new_loc, move_history),
-            'corners': self._corner_score(new_loc, corners_hit)
+            'corners': self._corner_score(new_loc, corners_hit, move_type)
 
         }
         # weighted sum
@@ -198,6 +178,7 @@ class Heuristics:
             elif key == 'corners':
                 total += self.weights['corner_reward']*value[0]
                 total += self.weights['corner_repeat_penalty']*value[1]
+                total += self.weights['corner_lay']*value[2]
 
         scores['total'] = total
         return scores
@@ -325,14 +306,17 @@ class Heuristics:
 
             return (self_terr_size, enemy_terr_size, loop)
     
-    def _corner_score(self, new_loc, corners_hit):
+    def _corner_score(self, new_loc, corners_hit, move_type):
         corners = [(0,0), (7,0), (0,7), (7,7)]
         repeat_corner = 0.0
+        corner_bonus = 0.0
         dist_to_nearest_corner = min( np.linalg.norm(np.array(new_loc) - np.array(c), ord=1) for c in corners)
         if new_loc in corners_hit:
             repeat_corner = 1.0
+        if new_loc in corners  and move_type == enums.MoveType.EGG:
+            corner_bonus = 1.0
         #the closer you get the higher the reward
-        return (1.0/(1.0 + dist_to_nearest_corner), repeat_corner)
+        return (1.0/(1.0 + dist_to_nearest_corner), repeat_corner, corner_bonus)
     
     def _bfs(self, board, start_loc, is_player):
         visited = set()
