@@ -12,11 +12,17 @@ class TrapdoorBelief:
     """
     
     def __init__(self, map_size=8):
+        """
+        Initialize trapdoor belief tracker.
+        
+        Args:
+            map_size (int): Size of the game board. Defaults to 8.
+        """
         self.map_size = map_size
         self.trap_A_found = False
         self.trap_B_found = False
 
-        # create weight map for trapdoors
+        # create initial weight map for trapdoors
         weights = np.zeros((map_size, map_size))
         weights[2 : map_size - 2, 2 : map_size - 2] = 1.0
         weights[3 : map_size - 3, 3 : map_size - 3] = 2.0
@@ -28,41 +34,48 @@ class TrapdoorBelief:
         trap_A_belief = weights * even_mask
         trap_B_belief = weights * odd_mask
 
-        # normalize belief maps
+        # normalize initial belief maps
         self.trap_A_belief = trap_A_belief / np.sum(trap_A_belief)
         self.trap_B_belief = trap_B_belief / np.sum(trap_B_belief)
 
-    def update(self, current_location, sensors):
+        # calculate the maximum entropy
+        support_A = np.count_nonzero(self.trap_A_belief)
+        support_B = np.count_nonzero(self.trap_B_belief)
+        self.max_entropy = np.log(support_A) + np.log(support_B)
+
+    def update(self, location, sensors):
         """
-        Update beliefs based on sensor readings using Bayesian inference.
+        Update beliefs based on current location's sensor readings using Bayesian inference.
         
         Args:
-            current_location: (x, y) tuple of current position
-            sensors: [(heard_A, felt_A), (heard_B, felt_B)]
+            location (tuple): (x, y) tuple of chicken's current position.
+            sensors (list): [(heard_A, felt_A), (heard_B, felt_B)] sensor readings for both trapdoors.
         """
         sensor_A, sensor_B = sensors
-        if not self.trap_A_found:
-            self.trap_A_belief = self._bayes_update(self.trap_A_belief, current_location, sensor_A)
-        if not self.trap_B_found:
-            self.trap_B_belief = self._bayes_update(self.trap_B_belief, current_location, sensor_B)
 
-    def _bayes_update(self, prior, current_location, sensor_data):
+        # skip expensive bayes updates if already found
+        if not self.trap_A_found:
+            self.trap_A_belief = self._bayes_update(self.trap_A_belief, location, sensor_A)
+        if not self.trap_B_found:
+            self.trap_B_belief = self._bayes_update(self.trap_B_belief, location, sensor_B)
+
+    def _bayes_update(self, prior, location, sensor):
         """
-        Apply Bayesian update: P(trap at X | sensor) ∝ P(sensor | trap at X) * P(trap at X)
+        Apply Bayesian update: P(trap at X | sensor) = P(sensor | trap at X) * P(trap at X) / P(sensor)
         
         Args:
-            prior: Current probability distribution
-            current_location: Current (x, y) position
-            sensor_data: (heard, felt) tuple for this trapdoor
+            prior (np.ndarray): Current probability distribution.
+            location (tuple): Current (x, y) position.
+            sensor (tuple): (heard, felt) tuple for this trapdoor.
             
         Returns:
-            Updated belief distribution
+            np.ndarray: Updated belief distribution.
         """
-        heard, felt = sensor_data
-        x, y = current_location
+        heard, felt = sensor
+        x, y = location
         posterior = np.zeros_like(prior)
         
-        # calculate likelihoods for each square
+        # calculate unnormalized posteriors for each square
         for i in range(self.map_size):
             for j in range(self.map_size):
                 if prior[i, j] == 0:
@@ -77,56 +90,25 @@ class TrapdoorBelief:
                 p_feel = prob_feel(dx, dy)
                 
                 # calculate likelihood of our sensor reading
-                lh_hear = p_hear if heard else (1.0 - p_hear)
-                lh_feel = p_feel if felt else (1.0 - p_feel)
-                likelihood = lh_hear * lh_feel
+                likelihood = (p_hear if heard else (1.0 - p_hear)) * (p_feel if felt else (1.0 - p_feel))
 
                 # bayes rule
                 posterior[i, j] = prior[i, j] * likelihood
 
+        # normalize posterior beliefs
         total = posterior.sum()
         # debug check
         if total == 0:
             raise ValueError("posterior sum is zero!!!!")
         posterior /= posterior.sum()
         return posterior
-
-    def get_danger_score(self, location):
-        """
-        Get combined danger score for a location (sum of both trapdoor probabilities).
-        
-        Args:
-            location: (x, y) tuple
-            
-        Returns:
-            float: probability that a trapdoor is at this location
-        """
-        x, y = location
-        score = 0.0
-        score += self.trap_A_belief[y, x]
-        score += self.trap_B_belief[y, x]
-        return score
-
-    def get_most_likely_location(self, trapdoor):
-        """
-        Get the most likely location of a trapdoor.
-        
-        Args:
-            trapdoor: 'A' or 'B'
-            
-        Returns:
-            (x, y) tuple of most likely location
-        """
-        belief = self.trap_A_belief if trapdoor == 'A' else self.trap_B_belief
-        y, x = np.unravel_index(np.argmax(belief), belief.shape)
-        return (x, y)
-
+    
     def mark_found(self, location):
         """
-        Mark a trapdoor as found when you or the enemy steps on it.
+        Mark trapdoor's location with 100% confidence once found.
         
         Args:
-            location: (x, y) tuple where trapdoor was found
+            location (tuple): (x, y) tuple where trapdoor was found.
         """
         x, y = location
         if (x + y) % 2 == 0:
@@ -137,3 +119,47 @@ class TrapdoorBelief:
             self.trap_B_found = True
             self.trap_B_belief[:] = 0
             self.trap_B_belief[y, x] = 1.0
+
+    def predict_trapdoors(self):
+        """
+        Predict the most likely locations for both trapdoors.
+            
+        Returns:
+            tuple: ((xA, yA), (xB, yB)) tuple of most likely locations.
+        """
+        shape = self.trap_A_belief.shape
+        yA, xA = np.unravel_index(np.argmax(self.trap_A_belief), shape)
+        yB, xB = np.unravel_index(np.argmax(self.trap_B_belief), shape)
+        return (xA, yA), (xB, yB)
+
+    def get_danger(self, location):
+        """
+        Get combined danger score for a location (sum of both trapdoor probabilities).
+        
+        Args:
+            location (tuple): (x, y) tuple.
+            
+        Returns:
+            float: Probability that a trapdoor is at this location.
+        """
+        x, y = location
+        danger = self.trap_A_belief[y, x] + self.trap_B_belief[y, x]
+        return danger
+    
+    def entropy(self, normalize=False):
+        """
+        Get entropy for each trapdoor belief map.
+        
+        Args:
+            normalize (bool): whether or not to normalize the entropy
+            
+        Returns:
+            tuple: (H_A, H_B) tuple of entropies for each trapdoor belief map
+        """
+        eps = 1e-12
+        H_A = -(self.trap_A_belief * np.log(self.trap_A_belief + eps)).sum()
+        H_B = -(self.trap_B_belief * np.log(self.trap_B_belief + eps)).sum()
+        if normalize:
+            H_A /= self.max_entropy
+            H_B /= self.max_entropy
+        return H_A, H_B
