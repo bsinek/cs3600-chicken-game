@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from typing import List, Set, Tuple
-from collections import deque
 
 import numpy as np
 from .trapdoor_belief import TrapdoorBelief
@@ -31,42 +30,65 @@ class PlayerAgent:
         return self.select_move(board)
     
     def select_move(self, board: board.Board):
-        top_moves = self.get_top_moves(board, enemy=False)
+        """
+        Root-level move selection with beam search.
+        Evaluates all legal moves, prunes to top BEAM_WIDTH candidates,
+        then performs deep OMS search on pruned set to find best move.
+        """
+        top_moves = self.top_k_moves(board, k=self.BEAM_WIDTH)
         best_score = -np.inf
         best_move = None
-
         for _, move, child_board in top_moves:
-            leaf_node_score = self.maxmax(child_board, self.SEARCH_DEPTH - 1, enemy=True)
-            if leaf_node_score > best_score:
-                best_score = leaf_node_score
+            leaf_score = self.oms_search(child_board, self.SEARCH_DEPTH - 1, enemy=True)
+            if leaf_score > best_score:
+                best_score = leaf_score
                 best_move = move
         return best_move
     
-    def maxmax(self, board: board.Board, depth, enemy):
-        if depth == 0 or board.is_game_over():
-            return self.evaluate(board)
-        
-        top_moves = self.get_top_moves(board, enemy=enemy)
-        best_score = -np.inf
-        
-        for _, _, child_board in top_moves:
-            leaf_node_score = self.maxmax(child_board, depth - 1, enemy=not enemy)
-            best_score = max(best_score, leaf_node_score)
-        return best_score 
-        
-    def get_top_moves(self, board: board.Board, enemy=False):
-        if enemy:
-            board.reverse_perspective()
+    def top_k_moves(self, board: board.Board, k):
+        """
+        Evaluate all children with static evaluation and return top k moves
+        as (score, move, child_board) tuples sorted by score descending.
+        Relies on board being passed in from correct perspective.
+        """
         moves = []
         for move in board.get_valid_moves():
             child_board = board.forecast_move(*move)
             score = self.evaluate(child_board)
             moves.append((score, move, child_board))
         
-        if enemy:
+        moves.sort(key=lambda m: m[0], reverse=True)
+        return moves[:k]
+    
+    def oms_search(self, board: board.Board, depth, enemy):
+        """
+        Opponent Model Search (OMS): recursive game tree search.
+        - Our turn (enemy=False): maximize over all moves with full recursion
+        - Enemy turn (enemy=True): greedily pick best move using evaluate(), no recursion
+        Returns score from our perspective (higher = better for us).
+        """
+        if depth == 0 or board.is_game_over():
+            return self.evaluate(board)
+        
+        if not enemy:
+            # our turn: beam search top k moves recursively
+            best_score = -np.inf
+            for _, _, child_board in self.top_k_moves(board, k=self.BEAM_WIDTH):
+                leaf_score = self.oms_search(child_board, depth - 1, enemy=True)
+                best_score = max(best_score, leaf_score)
+            return best_score
+        else:
+            # enemy turn: flip perspective, pick greedy best move
             board.reverse_perspective()
-        moves.sort(key=lambda move: move[0], reverse=True)
-        return moves[:self.BEAM_WIDTH]
+            enemy_move = self.top_k_moves(board, k=1)
+            child_board = enemy_move[0][2]
+            board.reverse_perspective()
+            return self.oms_search(child_board, depth - 1, enemy=False)
 
     def evaluate(self, board: board.Board):
+        """
+        Static evaluation function from current player's perspective.
+        Higher scores = better position for chicken_player.
+        Must handle terminal states (game_over) and return large +/- values for wins/losses.
+        """
         raise NotImplementedError
