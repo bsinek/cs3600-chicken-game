@@ -131,10 +131,10 @@ class TrapdoorBelief:
         yA, xA = np.unravel_index(np.argmax(self.trap_A_belief), shape)
         yB, xB = np.unravel_index(np.argmax(self.trap_B_belief), shape)
         return (xA, yA), (xB, yB)
-
-    def get_danger(self, location):
+    
+    def get_trap_prob(self, location):
         """
-        Get combined danger score for a location (sum of both trapdoor probabilities).
+        Get raw probability of a trapdoor at a location (sum of both trapdoor probabilities).
         
         Args:
             location (tuple): (x, y) tuple.
@@ -143,7 +143,28 @@ class TrapdoorBelief:
             float: Probability that a trapdoor is at this location.
         """
         x, y = location
-        danger = self.trap_A_belief[y, x] + self.trap_B_belief[y, x]
+        prob = self.trap_A_belief[y, x] + self.trap_B_belief[y, x]
+        return prob
+    
+    def get_danger(self, location):
+        """
+        Get trapdoor danger at a location, scaled by certainty.
+        High certainty (low entropy) → amplify danger (trust our beliefs).
+        Low certainty (high entropy) → use raw probability.
+        
+        Maximum danger is when prob=1.0 and entropy=0 (known trap location).
+        
+        Args:
+            location (tuple): (x, y) tuple.
+            
+        Returns:
+            float: Danger score scaled by certainty.
+        """
+        x, y = location
+        H_A, H_B = self.entropy(normalize=True)
+        prob_A = self.trap_A_belief[y, x]
+        prob_B = self.trap_B_belief[y, x]
+        danger = prob_A * (2.0 - H_A) + prob_B * (2.0 - H_B)
         return danger
     
     def entropy(self, normalize=False):
