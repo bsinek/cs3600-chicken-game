@@ -4,8 +4,8 @@ from typing import List, Set, Tuple
 import numpy as np
 from .trapdoor_belief import TrapdoorBelief
 from . import heuristics as h
-# remove engine. when submitting to bytefight
-from engine.game import *
+# remove engine. when submitting to byteflight
+from game import *
 
 """
 Bryce Leng Huff is very smart.
@@ -91,4 +91,70 @@ class PlayerAgent:
         Higher scores = better position for chicken_player.
         Must handle terminal states (game_over) and return large +/- values for wins/losses.
         """
-        raise NotImplementedError
+        # terminal state check
+        if board.is_game_over():
+            winner = board.get_winner()
+            if winner == board.chicken_player:
+                return 1e5
+            elif winner == board.chicken_enemy:
+                return -1e5
+            else:
+                return 0
+        
+        # heuristics + trapdoor belief feature vector        
+        features = np.array([
+            h.self_mobility(board),
+            h.enemy_mobility(board),
+            h.mobility_diff(board),
+            h.mobility_diff_squared(board),
+            h.distance_to_enemy(board),
+            h.self_territory(board),
+            h.enemy_territory(board),
+            h.territory_diff(board),
+            h.territory_diff_squared(board),
+            h.self_eggs(board),
+            h.enemy_eggs(board),
+            h.egg_diff(board),
+            h.egg_diff_squared(board),
+            h.self_accessible_eggs(board),
+            h.enemy_accessible_eggs(board),
+            h.accessible_eggs_diff(board),
+            h.accessible_eggs_diff_squared(board),
+            h.egg_density(board, radius=2),
+            h.egg_potential_next(board),
+            h.enemy_corners_available(board),
+            h.self_corners_available(board),
+            h.turds_left(board),
+            self.belief.get_danger(board.chicken_player.get_location()),
+            self.belief.get_danger(board.chicken_enemy.get_location()),
+        ], dtype=np.float64)
+        
+        # placeholder weights (replace with trained weights later)
+        weights = np.array([
+            3.0,     # self_mobility
+            -3.0,    # enemy_mobility
+            8.0,     # mobility_diff
+            0.05,    # mobility_diff_squared
+            0.5,     # distance_to_enemy
+            0.1,     # self_territory
+            -0.1,    # enemy_territory
+            10.0,    # territory_diff
+            0.02,    # territory_diff_squared
+            100.0,   # self_eggs
+            -100.0,  # enemy_eggs
+            50.0,    # egg_diff
+            0.5,     # egg_diff_squared
+            1.0,     # self_accessible_eggs
+            -0.8,    # enemy_accessible_eggs
+            2.0,     # accessible_eggs_diff
+            0.1,     # accessible_eggs_diff_squared
+            -0.5,    # egg_density (negative: avoid clustering)
+            1.5,     # egg_potential_next
+            -15.0,   # enemy_corners_available
+            20.0,    # self_corners_available
+            5.0,     # turds_left
+            -100.0,  # my_trapdoor_danger (heavily penalize)
+            50.0,    # enemy_trapdoor_danger (reward enemy danger)
+        ], dtype=np.float64)
+        
+        return weights.T @ features
