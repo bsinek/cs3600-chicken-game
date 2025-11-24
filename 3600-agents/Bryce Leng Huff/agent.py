@@ -5,7 +5,7 @@ import numpy as np
 from .trapdoor_belief import TrapdoorBelief
 from . import heuristics as h
 # remove engine. when submitting to byteflight
-from game import *
+from engine.game import *
 
 """
 Bryce Leng Huff is very smart.
@@ -18,6 +18,7 @@ class PlayerAgent:
         self.belief = TrapdoorBelief(map_size=board.game_map.MAP_SIZE)
         self.BEAM_WIDTH = 6
         self.SEARCH_DEPTH = 4
+        self.prev_board = None
 
     def play(
         self,
@@ -27,7 +28,31 @@ class PlayerAgent:
     ):
         location = board.chicken_player.get_location()
         self.belief.update(location, sensor_data)
+        self.detect_trapdoor(board)
+        self.prev_board = board.get_copy()
         return self.select_move(board)
+    
+    def detect_trapdoor(self, board: board.Board):
+        if self.prev_board is None:
+            return
+        player = board.chicken_player
+        enemy = board.chicken_enemy
+        prev_player = self.prev_board.chicken_player
+        prev_enemy = self.prev_board.chicken_enemy
+        
+        # check if we fell into a trapdoor on our last turn
+        # we are at spawn now, we were not at spawn before, and enemy gained 4 eggs
+        if (player.get_location() == player.get_spawn() and 
+            prev_player.get_location() != player.get_spawn() and
+            enemy.get_eggs_laid() == prev_enemy.get_eggs_laid() + 4):
+            self.belief.mark_found(prev_player.get_location())
+        
+        # check if enemy fell into a trapdoor on their last turn
+        # they are at spawn now, they were not at spawn before, and we gained 4 eggs
+        if (enemy.get_location() == enemy.get_spawn() and 
+            prev_enemy.get_location() != enemy.get_spawn() and
+            player.get_eggs_laid() == prev_player.get_eggs_laid() + 4):
+            self.belief.mark_found(prev_enemy.get_location())
     
     def select_move(self, board: board.Board):
         """
