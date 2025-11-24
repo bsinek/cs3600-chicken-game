@@ -5,7 +5,7 @@ import numpy as np
 from .trapdoor_belief import TrapdoorBelief
 from . import heuristics as h
 # remove engine. when submitting to byteflight
-from engine.game import *
+from game import *
 
 """
 Bryce Leng Huff is very smart.
@@ -156,28 +156,28 @@ class PlayerAgent:
         
         # placeholder weights (replace with trained weights later)
         weights = np.array([
-            3.0,     # self_mobility
-            -3.0,    # enemy_mobility
-            8.0,     # mobility_diff
-            0.05,    # mobility_diff_squared
-            0.5,     # distance_to_enemy
-            0.1,     # self_territory
-            -0.1,    # enemy_territory
-            10.0,    # territory_diff
-            0.02,    # territory_diff_squared
-            100.0,   # self_eggs
-            -100.0,  # enemy_eggs
-            50.0,    # egg_diff
-            0.5,     # egg_diff_squared
-            1.0,     # self_accessible_eggs
-            -0.8,    # enemy_accessible_eggs
-            2.0,     # accessible_eggs_diff
-            0.1,     # accessible_eggs_diff_squared
-            -0.5,    # egg_density (negative: avoid clustering)
-            1.5,     # egg_potential_next
-            -15.0,   # enemy_corners_available
-            20.0,    # self_corners_available
-            5.0,     # turds_left
+            5.0,     # self_mobility (increased slightly)
+            -5.0,    # enemy_mobility (increased slightly)
+            15.0,    # mobility_diff (increased from 8.0)
+            0.1,     # mobility_diff_squared (increased from 0.05)
+            0.0,     # distance_to_enemy (neutral - let training decide strategy)
+            0.2,     # self_territory (increased from 0.1)
+            -0.2,    # enemy_territory (increased from -0.1)
+            20.0,    # territory_diff (increased from 10.0)
+            0.05,    # territory_diff_squared (increased from 0.02)
+            500.0,   # self_eggs (MASSIVELY increased from 200 - eggs are the goal!)
+            -200.0,  # enemy_eggs (increased penalty)
+            300.0,   # egg_diff (MASSIVELY increased from 100)
+            5.0,     # egg_diff_squared (increased from 1.5)
+            2.0,     # self_accessible_eggs (increased from 1.0)
+            -1.5,    # enemy_accessible_eggs (increased from -0.8)
+            5.0,     # accessible_eggs_diff (increased from 2.0)
+            0.2,     # accessible_eggs_diff_squared (increased from 0.1)
+            -0.05,   # egg_density (further reduced penalty)
+            50.0,    # egg_potential_next (MASSIVELY increased from 20.0)
+            -20.0,   # enemy_corners_available (increased from -15.0)
+            30.0,    # self_corners_available (increased from 20.0)
+            50.0,    # turds_left (MASSIVELY increased from 15.0 - conserve turds!)
             -100.0,  # my_trapdoor_danger (heavily penalize)
             50.0,    # enemy_trapdoor_danger (reward enemy danger)
         ], dtype=np.float64)
