@@ -70,11 +70,11 @@ def distance_to_enemy(board: Board):
 # ============================
 def self_territory(board: Board):
     '''Returns: number of tiles we can reach via flood-fill'''
-    return flood_fill(board, enemy=False)
+    return len(flood_fill(board, enemy=False))
 
 def enemy_territory(board: Board):
     '''Returns: number of tiles enemy can reach via flood-fill'''
-    return flood_fill(board, enemy=True)
+    return len(flood_fill(board, enemy=True))
 
 def territory_diff(board: Board):
     '''Returns: our reachable area minus enemy reachable area'''
