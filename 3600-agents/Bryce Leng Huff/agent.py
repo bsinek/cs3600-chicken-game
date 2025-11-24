@@ -1,5 +1,7 @@
 from collections.abc import Callable
 from typing import List, Set, Tuple
+from pathlib import Path
+import json
 
 import numpy as np
 from .trapdoor_belief import TrapdoorBelief
@@ -19,7 +21,23 @@ class PlayerAgent:
         self.BEAM_WIDTH = 6
         self.SEARCH_DEPTH = 4
         self.prev_board = None
+        self.weights = self._load_weights()
 
+    def _load_weights(self):
+        """Load weights from JSON file if it exists, otherwise use defaults"""
+        weights_file = Path(__file__).parent / "best_weights.json"
+        
+        if weights_file.exists():
+            with open(weights_file, 'r') as f:
+                return np.array(json.load(f), dtype=np.float64)
+        
+        # default weights if no file exists
+        return np.array([
+            5.0, -5.0, 15.0, 0.1, 0.0, 0.2, -0.2, 20.0, 0.05,
+            500.0, -200.0, 300.0, 5.0, 2.0, -1.5, 5.0, 0.2,
+            -0.05, 50.0, -20.0, 30.0, 50.0, -100.0, 50.0
+        ], dtype=np.float64)
+    
     def play(
         self,
         board: board.Board,
@@ -154,32 +172,4 @@ class PlayerAgent:
             self.belief.get_danger(board.chicken_enemy.get_location()),
         ], dtype=np.float64)
         
-        # placeholder weights (replace with trained weights later)
-        weights = np.array([
-            5.0,     # self_mobility (increased slightly)
-            -5.0,    # enemy_mobility (increased slightly)
-            15.0,    # mobility_diff (increased from 8.0)
-            0.1,     # mobility_diff_squared (increased from 0.05)
-            0.0,     # distance_to_enemy (neutral - let training decide strategy)
-            0.2,     # self_territory (increased from 0.1)
-            -0.2,    # enemy_territory (increased from -0.1)
-            20.0,    # territory_diff (increased from 10.0)
-            0.05,    # territory_diff_squared (increased from 0.02)
-            500.0,   # self_eggs (MASSIVELY increased from 200 - eggs are the goal!)
-            -200.0,  # enemy_eggs (increased penalty)
-            300.0,   # egg_diff (MASSIVELY increased from 100)
-            5.0,     # egg_diff_squared (increased from 1.5)
-            2.0,     # self_accessible_eggs (increased from 1.0)
-            -1.5,    # enemy_accessible_eggs (increased from -0.8)
-            5.0,     # accessible_eggs_diff (increased from 2.0)
-            0.2,     # accessible_eggs_diff_squared (increased from 0.1)
-            -0.05,   # egg_density (further reduced penalty)
-            50.0,    # egg_potential_next (MASSIVELY increased from 20.0)
-            -20.0,   # enemy_corners_available (increased from -15.0)
-            30.0,    # self_corners_available (increased from 20.0)
-            50.0,    # turds_left (MASSIVELY increased from 15.0 - conserve turds!)
-            -100.0,  # my_trapdoor_danger (heavily penalize)
-            50.0,    # enemy_trapdoor_danger (reward enemy danger)
-        ], dtype=np.float64)
-        
-        return weights.T @ features
+        return self.weights.T @ features
