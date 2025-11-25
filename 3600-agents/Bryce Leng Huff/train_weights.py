@@ -15,6 +15,7 @@ import re
 import numpy as np
 from pathlib import Path
 from scipy.optimize import differential_evolution
+from loss_function import StateEvaluator
 
 
 def run_game(agent_name, opponent_name, repo_root):
@@ -53,19 +54,22 @@ def run_game(agent_name, opponent_name, repo_root):
         eggs_a = eggs_b = 0
         print(f"  [DEBUG] No egg counts found in output")
     
-    return winner, eggs_a, eggs_b
+    return winner, eggs_a, eggs_b, output
 
 
-def evaluate_weights(weights, agent_name, opponent_name, games_per_eval, weights_file, repo_root):
+def evaluate_weights(weights, agent_name, opponent_name, games_per_eval, weights_file, repo_root, use_loss_function):
     """Evaluate a set of weights by playing N games."""
     # Note: We don't save here - only objective() saves when it's the best
     
     wins = losses = ties = 0
     egg_margins = []
+    quality_scores = []
+
+    evaluator = StateEvaluator() if use_loss_function else None
     
     for i in range(games_per_eval):
         try:
-            winner, eggs_a, eggs_b = run_game(agent_name, opponent_name, repo_root)
+            winner, eggs_a, eggs_b, output = run_game(agent_name, opponent_name, repo_root)
             
             if winner == "A":
                 wins += 1
@@ -76,27 +80,39 @@ def evaluate_weights(weights, agent_name, opponent_name, games_per_eval, weights
             
             egg_margin = eggs_a - eggs_b
             egg_margins.append(egg_margin)
+
+            if use_loss_function and evaluator:
+                quality = evaluator.evaluate(winner, eggs_a, eggs_b, output)
+                quality_scores.append(quality)
             
         except Exception as e:
             print(f"Game {i+1} failed: {e}")
             losses += 1
             egg_margins.append(-100)
+            if use_loss_function and evaluator:
+                quality_scores.append(0.0)
     
     win_rate = wins / games_per_eval
     avg_margin = np.mean(egg_margins)
     
     # Fitness: win rate + small bonus for egg margin
-    fitness = win_rate + 0.1 * (avg_margin / 100.0)
+    # combine win rate and quality score if loss_function in use
+    if use_loss_function and quality_scores:
+        avg_quality = np.mean(quality_scores)
+        # note: loss function already takes into account the egg margin
+        fitness = 0.6 * win_rate + 0.4 * avg_quality 
+    else:
+        fitness = win_rate + 0.1 * (avg_margin / 100.0)
     
     return win_rate, avg_margin, fitness
 
 
-def objective(weights, agent_name, opponent_name, games_per_eval, weights_file, eval_count, repo_root, best_tracker):
+def objective(weights, agent_name, opponent_name, games_per_eval, weights_file, eval_count, repo_root, best_tracker, use_loss_function = True):
     """Objective function for scipy (returns negative fitness)."""
     eval_count[0] += 1
     
     win_rate, avg_margin, fitness = evaluate_weights(
-        weights, agent_name, opponent_name, games_per_eval, weights_file, repo_root
+        weights, agent_name, opponent_name, games_per_eval, weights_file, repo_root, use_loss_function = use_loss_function
     )
     
     print(f"\nEval {eval_count[0]}:")
@@ -115,6 +131,37 @@ def objective(weights, agent_name, opponent_name, games_per_eval, weights_file, 
     
     return -fitness  # Negative because scipy minimizes
 
+def test_single_game(agent_name, opponent_name, repo_root, use_loss_function=True):
+    """Quick test: run 1 game and print results."""
+    print(f"\n{'='*60}")
+    print("QUICK TEST: Running 1 game")
+    print(f"{'='*60}\n")
+    
+    evaluator = StateEvaluator() if use_loss_function else None
+    
+    try:
+        print(f"Running game: {agent_name} vs {opponent_name}...")
+        winner, eggs_a, eggs_b, output = run_game(agent_name, opponent_name, repo_root)
+        
+        print(f"\n✓ Game completed!")
+        print(f"  Winner: {winner}")
+        print(f"  Final score: A={eggs_a}, B={eggs_b}")
+        print(f"  Margin: {eggs_a - eggs_b}")
+        
+        if use_loss_function and evaluator:
+            quality = evaluator.evaluate(winner, eggs_a, eggs_b, output)
+            print(f"  Quality score: {quality:.3f}")
+            print(f"\n✓ Loss function integration working!")
+        else:
+            print(f"\n✓ Game ran successfully (loss function disabled)")
+        
+        print(f"{'='*60}\n")
+        
+    except Exception as e:
+        print(f"\n✗ Test failed with error:")
+        print(f"  {e}")
+        import traceback
+        traceback.print_exc()
 
 def main():
     parser = argparse.ArgumentParser(description="Train Bryce Leng Huff's weights")
@@ -148,6 +195,16 @@ def main():
         default="Shayla",
         help="Opponent agent name (default: Shayla)"
     )
+    parser.add_argument(
+        "--no-loss-function",
+        action="store_true",
+        help="Disable loss function, use original fitness calculation"
+    )
+    parser.add_argument(
+        "--test",
+        action="store_true",
+        help="Run quick test with just 1 game (no training)"
+    )
     
     args = parser.parse_args()
     
@@ -156,6 +213,11 @@ def main():
     repo_root = script_dir.parent.parent  # Go up from Bryce Leng Huff -> 3600-agents -> root
     agent_name = "Bryce Leng Huff"
     weights_file = script_dir / "best_weights.json"
+
+    # Quick test mode
+    if args.test:
+        test_single_game(agent_name, args.opponent, repo_root, use_loss_function=not args.no_loss_function)
+        return
     
     # Define bounds for each weight
     bounds = [
@@ -179,6 +241,7 @@ def main():
     print(f"  Games per evaluation: {args.games}")
     print(f"  Max generations: {args.maxiter}")
     print(f"  Population size: {args.popsize}")
+    print(f"  Loss function: {'Enabled' if not args.no_loss_function else 'Disabled'}")
     print()
     
     eval_count = [0]  # Mutable counter for closure
