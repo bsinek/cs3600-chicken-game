@@ -125,6 +125,7 @@ class PlayerAgent:
             board.reverse_perspective()
             enemy_move = self.top_k_moves(board, k=1)
             child_board = enemy_move[0][2]
+            child_board.reverse_perspective()
             board.reverse_perspective()
             return self.oms_search(child_board, depth - 1, enemy=False)
 
