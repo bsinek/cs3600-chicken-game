@@ -5,37 +5,9 @@ This module provides utility heuristics for agents,
 working purely as feature extractors for board states.
 """
 
-from collections import deque
-import numpy as np
-from .trapdoor_belief import TrapdoorBelief
-try:
-    from game.enums import Direction, MoveType, loc_after_direction
-    from game.board import Board, manhattan_distance
-except ImportError:
-    from engine.game.enums import Direction, MoveType, loc_after_direction
-    from engine.game.board import Board, manhattan_distance
-
-
-def flood_fill(board: Board, enemy=False):
-    start_loc = board.chicken_enemy.get_location() if enemy else board.chicken_player.get_location()
-    queue = deque([start_loc])
-    visited = set([start_loc])
-    while queue:
-        loc = queue.popleft()
-        for neighbor in get_valid_neighbors(board, loc, enemy=enemy):
-            if neighbor not in visited:
-                queue.append(neighbor)
-                visited.add(neighbor)
-    return visited
-
-def get_valid_neighbors(board: Board, loc, enemy=False):
-    chicken = board.chicken_enemy if enemy else board.chicken_player
-    original_loc = chicken.loc
-    chicken.loc = loc
-    valid_moves = board.get_valid_moves(enemy=enemy)
-    chicken.loc = original_loc
-    neighbors = set(loc_after_direction(loc, dir) for dir, _ in valid_moves)
-    return neighbors
+from .search_context import SearchContext, get_valid_neighbors, flood_fill
+from game.enums import MoveType
+from game.board import Board, manhattan_distance
 
 
 # ============================
@@ -68,23 +40,31 @@ def distance_to_enemy(board: Board):
 # ============================
 # Territory
 # ============================
-def self_territory(board: Board):
+def self_territory(board: Board, ctx: SearchContext=None):
     '''Returns: number of tiles we can reach via flood-fill'''
-    return len(flood_fill(board, enemy=False))
+    if ctx is None:
+        ff = flood_fill(board, enemy=False)
+    else:
+        ff = ctx.self_ff
+    return len(ff)
 
-def enemy_territory(board: Board):
+def enemy_territory(board: Board, ctx: SearchContext=None):
     '''Returns: number of tiles enemy can reach via flood-fill'''
-    return len(flood_fill(board, enemy=True))
+    if ctx is None:
+        ff = flood_fill(board, enemy=True)
+    else:
+        ff = ctx.enemy_ff
+    return len(ff)
 
-def territory_diff(board: Board):
+def territory_diff(board: Board, ctx: SearchContext=None):
     '''Returns: our reachable area minus enemy reachable area'''
-    return self_territory(board) - enemy_territory(board)
+    return self_territory(board, ctx) - enemy_territory(board, ctx)
 
-def territory_diff_squared(board: Board):
+def territory_diff_squared(board: Board, ctx: SearchContext=None):
     '''Returns: squared territory difference - rewards large territorial advantages'''
-    return territory_diff(board) ** 2
+    return territory_diff(board, ctx) ** 2
 
-# def enemy_caged(board: Board, threshold):
+# def enemy_caged(board: Board, threshold, ctx: SearchContext=None):
 #     '''Returns: 1 if enemy territory is less than threshold, else 0'''
 #     return enemy_territory(board) < threshold
 
@@ -107,27 +87,33 @@ def egg_diff_squared(board: Board):
     '''Returns: squared egg difference - rewards big leads heavily'''
     return egg_diff(board) ** 2
 
-def self_accessible_eggs(board: Board):
+def self_accessible_eggs(board: Board, ctx: SearchContext=None):
     '''Returns: number of parity-valid egg tiles we can still reach'''
-    reachable = flood_fill(board, enemy=False)
-    accessible = [loc for loc in reachable if board.can_lay_egg_at_loc(loc)]
+    if ctx is None:
+        ff = flood_fill(board, enemy=False)
+    else:
+        ff = ctx.self_ff
+    accessible = [loc for loc in ff if board.can_lay_egg_at_loc(loc)]
     return len(accessible)
 
-def enemy_accessible_eggs(board: Board):
+def enemy_accessible_eggs(board: Board, ctx: SearchContext=None):
     '''Returns: number of parity-valid egg tiles enemy can still reach'''
-    reachable = flood_fill(board, enemy=True)
+    if ctx is None:
+        ff = flood_fill(board, enemy=True)
+    else:
+        ff = ctx.enemy_ff
     board.reverse_perspective()
-    accessible = [loc for loc in reachable if board.can_lay_egg_at_loc(loc)]
+    accessible = [loc for loc in ff if board.can_lay_egg_at_loc(loc)]
     board.reverse_perspective()
     return len(accessible)
 
-def accessible_eggs_diff(board: Board):
+def accessible_eggs_diff(board: Board, ctx: SearchContext=None):
     '''Returns: our accessible eggs minus enemy accessible eggs'''
-    return self_accessible_eggs(board) - enemy_accessible_eggs(board)
+    return self_accessible_eggs(board, ctx) - enemy_accessible_eggs(board, ctx)
 
-def accessible_eggs_diff_squared(board: Board):
+def accessible_eggs_diff_squared(board: Board, ctx: SearchContext=None):
     '''Returns: squared accessible eggs difference - emphasizes future potential advantage'''
-    return accessible_eggs_diff(board) ** 2
+    return accessible_eggs_diff(board, ctx) ** 2
 
 def egg_density(board: Board, radius):
     '''Returns: count of our eggs within radius of current location - discourages areas already covered by our eggs'''
@@ -143,21 +129,27 @@ def egg_potential_next(board: Board):
 # ============================
 # Corners
 # ============================
-def enemy_corners_available(board: Board):
+def enemy_corners_available(board: Board, ctx: SearchContext=None):
     '''Returns: number of enemy corners still available for them to claim - higher is worse for us'''
-    reachable = flood_fill(board, enemy=True)
+    if ctx is None:
+        ff = flood_fill(board, enemy=True)
+    else:
+        ff = ctx.enemy_ff
     size = board.game_map.MAP_SIZE - 1
     corners = [(0, 0), (size, size)] if board.chicken_enemy.even_chicken == 0 else [(0, size), (size, 0)]
     occupied = board.eggs_enemy | board.turds_enemy
-    return sum(1 for corner in corners if corner in reachable and corner not in occupied)
+    return sum(1 for corner in corners if corner in ff and corner not in occupied)
 
-def self_corners_available(board: Board):
+def self_corners_available(board: Board, ctx: SearchContext=None):
     '''Returns: number of our corners still available for us to claim'''
-    reachable = flood_fill(board, enemy=False)
+    if ctx is None:
+        ff = flood_fill(board, enemy=False)
+    else:
+        ff = ctx.self_ff
     size = board.game_map.MAP_SIZE - 1
     corners = [(0, 0), (size, size)] if board.chicken_player.even_chicken == 0 else [(0, size), (size, 0)]
     occupied = board.eggs_player | board.turds_player
-    return sum(1 for corner in corners if corner in reachable and corner not in occupied)
+    return sum(1 for corner in corners if corner in ff and corner not in occupied)
 
 # ============================
 # Turds
