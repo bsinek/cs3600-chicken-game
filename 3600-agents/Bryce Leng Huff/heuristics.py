@@ -129,6 +129,21 @@ def egg_potential_next(board: Board):
 # ============================
 # Corners
 # ============================
+def corner_progress(board: Board, ctx: SearchContext=None):
+    '''Returns: Manhattan distance to nearest available and reachable corner (0 if no corners available)'''
+    if ctx is None:
+        ff = flood_fill(board, enemy=False)
+    else:
+        ff = ctx.self_ff
+    loc = board.chicken_player.get_location()
+    size = board.game_map.MAP_SIZE - 1
+    corners = [(0, 0), (size, size)] if board.chicken_player.even_chicken == 0 else [(0, size), (size, 0)]
+    occupied = board.eggs_player | board.turds_player
+    available_corners = [corner for corner in corners if corner not in occupied and corner in ff]
+    if not available_corners:
+        return 0
+    return -min(manhattan_distance(loc, corner) for corner in available_corners)
+
 def enemy_corners_available(board: Board, ctx: SearchContext=None):
     '''Returns: number of enemy corners still available for them to claim - higher is worse for us'''
     if ctx is None:

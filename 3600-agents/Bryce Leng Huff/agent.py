@@ -151,29 +151,16 @@ class PlayerAgent:
         # heuristics + trapdoor belief feature vector
         features = np.array([
             h.self_mobility(board),
-            h.enemy_mobility(board),
-            h.mobility_diff(board),
-            h.mobility_diff_squared(board),
-            h.distance_to_enemy(board),
-            h.self_territory(board, ctx),
-            h.enemy_territory(board, ctx),
             h.territory_diff(board, ctx),
-            h.territory_diff_squared(board, ctx),
             h.self_eggs(board),
-            h.enemy_eggs(board),
             h.egg_diff(board),
-            h.egg_diff_squared(board),
-            h.self_accessible_eggs(board, ctx),
-            h.enemy_accessible_eggs(board, ctx),
             h.accessible_eggs_diff(board, ctx),
-            h.accessible_eggs_diff_squared(board, ctx),
-            h.egg_density(board, radius=2),
+            h.egg_density(board, radius=1),
             h.egg_potential_next(board),
+            h.corner_progress(board, ctx),
             h.enemy_corners_available(board, ctx),
-            h.self_corners_available(board, ctx),
             h.turds_left(board),
-            self.belief.get_danger(board.chicken_player.get_location()),
-            self.belief.get_danger(board.chicken_enemy.get_location()),
+            self.belief.get_trap_prob(board.chicken_player.get_location()),
         ], dtype=np.float64)
         
         return self.weights.T @ features
